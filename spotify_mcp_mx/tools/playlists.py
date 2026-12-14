@@ -12,7 +12,7 @@ from .. import spotify_api
 from ..logging_utils import log_pagination_info, log_tool_execution
 from ..models import ActionResult, Playlist, PlaylistList, PlaylistTracks, Track
 from ..parsing import parse_playlist, parse_track
-from ..server import SPOTIFY_ICON, mcp, run_tool
+from ..server import READ_ONLY, SPOTIFY_ICON, mcp, run_tool
 from ..utils import to_id, to_uri
 
 if TYPE_CHECKING:
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 @mcp.tool(
     title="List My Playlists",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -61,7 +61,7 @@ async def get_user_playlists(
 
 @mcp.tool(
     title="Get Playlist Info",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -93,9 +93,7 @@ _MAX_OFFSET = 10_000
 
 @mcp.tool(
     title="Get Playlist Tracks",
-    annotations=ToolAnnotations(
-        read_only_hint=True, idempotent_hint=True, open_world_hint=True
-    ),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -113,7 +111,8 @@ async def get_playlist_tracks(
         offset: Number of tracks to skip for pagination (default 0)
 
     Returns:
-        PlaylistTracks with 'items' (list of tracks), 'total', 'limit', 'offset'
+        PlaylistTracks with 'items' (tracks with their zero-based playlist position),
+        'total', 'limit', 'offset'
 
     Note: Large playlists require pagination. Use limit/offset to get specific ranges:
     - Get first 100: limit=100, offset=0
@@ -122,6 +121,9 @@ async def get_playlist_tracks(
     """
     if ctx is None:  # pragma: no cover - the SDK always injects a Context
         raise ValueError("get_playlist_tracks requires a request context")
+
+    if limit is not None:
+        limit = max(1, limit)
 
     # Fetch the total up front so progress notifications have a denominator.
     def read_total(client: spotipy.Spotify, scope: str) -> int | None:
@@ -152,11 +154,12 @@ async def get_playlist_tracks(
             break
 
         # Restricted-regime entries key the track off `item`, legacy off `track`.
-        batch = [
-            parse_track(track)
-            for entry in items
-            if entry and (track := (entry.get("item") or entry.get("track")))
-        ]
+        batch = []
+        for position, entry in enumerate(items, start=current_offset):
+            if entry and (item := entry.get("item") or entry.get("track")):
+                track = parse_track(item)
+                track.position = position
+                batch.append(track)
         tracks.extend(batch)
 
         await ctx.report_progress(progress=len(tracks), total=total_tracks)
@@ -264,18 +267,10 @@ async def modify_playlist_details(
     """
 
     def work(client: spotipy.Spotify, scope: str) -> ActionResult:
-        if name is None and description is None and public is None:
-            raise ValueError(
-                "At least one of name, description, or public must be provided"
-            )
-
-        fields: dict[str, Any] = {}
-        if name is not None:
-            fields["name"] = name
-        if description is not None:
-            fields["description"] = description
-        if public is not None:
-            fields["public"] = public
+        requested = {"name": name, "description": description, "public": public}
+        fields = {key: value for key, value in requested.items() if value is not None}
+        if not fields:
+            raise ValueError("At least one of name, description, or public must be provided")
 
         client.playlist_change_details(playlist_id, **fields)
         return ActionResult(status="success", message="Playlist details updated successfully")

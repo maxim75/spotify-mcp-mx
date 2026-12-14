@@ -11,7 +11,7 @@ from .. import spotify_api
 from ..logging_utils import log_tool_execution
 from ..models import ActionResult, RecentlyPlayed, SavedTracks, TopItems, UserProfile
 from ..parsing import parse_artist, parse_track
-from ..server import SPOTIFY_ICON, mcp, run_tool
+from ..server import READ_ONLY, SPOTIFY_ICON, mcp, run_tool
 
 if TYPE_CHECKING:
     import spotipy
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 @mcp.tool(
     title="Spotify Profile",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -47,7 +47,7 @@ async def get_me(ctx: Context | None = None) -> UserProfile:
 
 @mcp.tool(
     title="Get Liked Songs",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -146,7 +146,7 @@ async def remove_saved_tracks(track_ids: list[str], ctx: Context | None = None) 
 
 @mcp.tool(
     title="Recently Played",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -179,7 +179,7 @@ async def get_recently_played(limit: int = 20, ctx: Context | None = None) -> Re
 
 @mcp.tool(
     title="Top Artists and Tracks",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution

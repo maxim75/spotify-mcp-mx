@@ -138,8 +138,8 @@ def credentials_from_headers(headers: Mapping[str, str] | None) -> Credentials:
 
     authorization = _header(headers, "Authorization")
     parts = authorization.split(None, 1)
-    if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
-        return Credentials(access_token=parts[1].strip())
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        return Credentials(access_token=parts[1])
 
     raise MissingCredentialsError(_MISSING_MESSAGE)
 
@@ -162,18 +162,13 @@ def _cache_key(creds: Credentials) -> str:
     # WRONG secret be served a token that a different, correctly-authenticated
     # caller warmed — skipping client authentication entirely for the life of
     # that cache entry.
-    digest = hashlib.sha256()
-    digest.update(creds.client_id.encode())
-    digest.update(b"\0")
-    digest.update(creds.client_secret.encode())
-    digest.update(b"\0")
-    digest.update(creds.refresh_token.encode())
-    return digest.hexdigest()
+    identity = "\0".join((creds.client_id, creds.client_secret, creds.refresh_token))
+    return hashlib.sha256(identity.encode()).hexdigest()
 
 
 def _post_token(url: str, **kwargs: Any) -> Any:
     """Seam for tests. Real calls go out over the token pool (see _TOKEN_POOL)."""
-    return _token_session().post(url, timeout=10, **kwargs)
+    return _session_on(_TOKEN_POOL).post(url, timeout=10, **kwargs)
 
 
 def _exchange(creds: Credentials) -> tuple[str, float]:
@@ -249,20 +244,31 @@ class _SharedPoolAdapter(HTTPAdapter):
         pass
 
 
+def _retry_for(methods: frozenset[str]) -> Retry:
+    """The retry policy both pools use; only the retry-eligible *methods* differ."""
+    return Retry(
+        total=3,
+        status=3,
+        read=False,
+        backoff_factor=0.3,
+        status_forcelist=RETRY_STATUS_CODES,
+        allowed_methods=methods,
+        # Otherwise urllib3 also retries any 429 that carries Retry-After,
+        # whatever the forcelist says, and sleeps for as long as it asks.
+        respect_retry_after_header=False,
+    )
+
+
 # Shared across every *spotipy* call (playback, playlists, library writes,
 # ...). Safe precisely because a connection pool is keyed by host, not by
 # credential: it holds sockets to api.spotify.com and nothing about who is
 # calling. urllib3's PoolManager is thread-safe, which matters because tool
 # calls run on anyio worker threads.
 #
-# The Retry lives here, not on spotipy.Spotify(...): spotipy only builds one
-# from `status_forcelist` inside its own session-construction path, which it
-# skips whenever we hand it a ready-made `requests_session` (see the note on
-# RETRY_STATUS_CODES above). Mounting the Retry on this adapter is what
-# actually makes 5xx retries happen for api.spotify.com calls made through
-# spotipy.
+# The Retry lives here, not on spotipy.Spotify(...), where it would be inert
+# (see the note on RETRY_STATUS_CODES above).
 #
-# `allowed_methods` is set explicitly to GET, HEAD, OPTIONS, TRACE and DELETE.
+# The eligible methods are set explicitly to GET, HEAD, OPTIONS, TRACE and DELETE.
 # This pool is mounted on every per-call spotipy client, and spotipy issues
 # POST for genuine writes — add_to_queue, add_tracks_to_playlist,
 # create_playlist. A POST that reached Spotify and succeeded but returned a
@@ -280,14 +286,7 @@ class _SharedPoolAdapter(HTTPAdapter):
 _SHARED_POOL = _SharedPoolAdapter(
     pool_connections=4,
     pool_maxsize=32,
-    max_retries=Retry(
-        total=3,
-        status=3,
-        read=False,
-        backoff_factor=0.3,
-        status_forcelist=RETRY_STATUS_CODES,
-        allowed_methods=frozenset(["GET", "HEAD", "OPTIONS", "TRACE", "DELETE"]),
-    ),
+    max_retries=_retry_for(frozenset(["GET", "HEAD", "OPTIONS", "TRACE", "DELETE"])),
 )
 
 # The refresh-token exchange is its own, separate pool. It is safely
@@ -301,30 +300,15 @@ _SHARED_POOL = _SharedPoolAdapter(
 _TOKEN_POOL = _SharedPoolAdapter(
     pool_connections=2,
     pool_maxsize=8,
-    max_retries=Retry(
-        total=3,
-        status=3,
-        read=False,
-        backoff_factor=0.3,
-        status_forcelist=RETRY_STATUS_CODES,
-        allowed_methods=frozenset(["POST"]),
-    ),
+    max_retries=_retry_for(frozenset(["POST"])),
 )
 
 
-def _pooled_session() -> requests.Session:
-    """Return a fresh session that borrows the process-wide spotipy connection pool."""
+def _session_on(pool: _SharedPoolAdapter) -> requests.Session:
+    """Return a fresh session that borrows one of the process-wide connection pools."""
     session = requests.Session()
-    session.mount("https://", _SHARED_POOL)
-    session.mount("http://", _SHARED_POOL)
-    return session
-
-
-def _token_session() -> requests.Session:
-    """Return a fresh session that borrows the process-wide token-exchange pool."""
-    session = requests.Session()
-    session.mount("https://", _TOKEN_POOL)
-    session.mount("http://", _TOKEN_POOL)
+    session.mount("https://", pool)
+    session.mount("http://", pool)
     return session
 
 
@@ -345,7 +329,7 @@ def spotify_for(headers: Mapping[str, str] | None) -> Iterator[tuple[spotipy.Spo
     """
     creds = credentials_from_headers(headers)
     token = access_token_for(creds)
-    session = _pooled_session()
+    session = _session_on(_SHARED_POOL)
     client = spotipy.Spotify(
         auth=token,
         requests_session=session,

@@ -65,10 +65,8 @@ def parse_album(item: AlbumObject) -> Album:
     )
 
 
-def parse_playlist(
-    item: PlaylistObject, *, tracks: list[Track] | None = None
-) -> Playlist:
-    """Parse Spotify playlist metadata into a Playlist."""
+def parse_playlist(item: PlaylistObject) -> Playlist:
+    """Parse Spotify playlist metadata into a Playlist (without its tracks)."""
     owner = item.get("owner") or {}
     tracks_meta = item.get("tracks") or {}
     return Playlist(
@@ -76,7 +74,6 @@ def parse_playlist(
         id=item["id"],
         owner=owner.get("display_name"),
         description=item.get("description"),
-        tracks=tracks,
         total_tracks=tracks_meta.get("total"),
         public=item.get("public"),
     )

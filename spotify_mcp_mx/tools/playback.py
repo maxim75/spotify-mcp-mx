@@ -10,7 +10,7 @@ from mcp.types import ToolAnnotations
 from ..logging_utils import log_tool_execution
 from ..models import ActionResult, Device, DeviceList, PlaybackState, QueueState
 from ..parsing import parse_track
-from ..server import SPOTIFY_ICON, mcp, run_tool
+from ..server import READ_ONLY, SPOTIFY_ICON, mcp, run_tool
 from ..utils import to_uri
 
 if TYPE_CHECKING:
@@ -19,22 +19,23 @@ if TYPE_CHECKING:
 
 def _playback_state(client: spotipy.Spotify) -> PlaybackState:
     """Read the current playback state into our model."""
-    result = client.current_playback()
-    device = (result or {}).get("device") or {}
+    # Spotify answers with no body at all when nothing is playing.
+    result = client.current_playback() or {}
+    device = result.get("device") or {}
     return PlaybackState(
-        is_playing=result.get("is_playing", False) if result else False,
-        track=parse_track(result["item"]) if result and result.get("item") else None,
+        is_playing=result.get("is_playing", False),
+        track=parse_track(result["item"]) if result.get("item") else None,
         device=device.get("name"),
         volume=device.get("volume_percent"),
-        shuffle=result.get("shuffle_state", False) if result else False,
-        repeat=result.get("repeat_state", "off") if result else "off",
-        progress_ms=result.get("progress_ms") if result else None,
+        shuffle=result.get("shuffle_state", False),
+        repeat=result.get("repeat_state", "off"),
+        progress_ms=result.get("progress_ms"),
     )
 
 
 @mcp.tool(
     title="Now Playing",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -110,6 +111,9 @@ async def control_playback(
         elif action == "volume":
             if volume_percent is None:
                 raise ValueError("action='volume' requires volume_percent")
+            # spotipy drops an out-of-range volume with only a log warning.
+            if not 0 <= volume_percent <= 100:
+                raise ValueError("volume_percent must be between 0 and 100")
             client.volume(volume_percent, device_id=device_id)
         elif action == "shuffle":
             if state not in ("on", "off"):
@@ -129,7 +133,7 @@ async def control_playback(
 
 @mcp.tool(
     title="Available Devices",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -188,7 +192,7 @@ async def transfer_playback(
 
 @mcp.tool(
     title="Get Queue",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -201,18 +205,10 @@ async def get_queue(ctx: Context | None = None) -> QueueState:
 
     def work(client: spotipy.Spotify, scope: str) -> QueueState:
         result = client.queue()
-
-        queue_tracks = []
-        if result.get("queue"):
-            queue_tracks = [parse_track(item) for item in result["queue"]]
-
+        current = result.get("currently_playing")
         return QueueState(
-            currently_playing=(
-                parse_track(result["currently_playing"])
-                if result.get("currently_playing")
-                else None
-            ),
-            queue=queue_tracks,
+            queue=[parse_track(item) for item in result.get("queue") or []],
+            currently_playing=parse_track(current) if current else None,
         )
 
     return await run_tool(ctx, work)

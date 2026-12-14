@@ -54,10 +54,7 @@ def with_fallback[T](
 ) -> T:
     """Try the restricted request shape for *family*, falling back to the legacy one."""
     with _MEMO_LOCK:
-        if family in _LEGACY_FAMILIES.get(scope, frozenset()):
-            known_legacy = True
-        else:
-            known_legacy = False
+        known_legacy = family in _LEGACY_FAMILIES.get(scope, ())
     if known_legacy:
         return legacy()
 
@@ -112,17 +109,9 @@ def create_playlist(
     )
 
 
-def playlist_add_items(
-    sp: spotipy.Spotify,
-    scope: str,
-    playlist_id: str,
-    uris: list[str],
-    position: int | None = None,
-) -> dict:
+def playlist_add_items(sp: spotipy.Spotify, scope: str, playlist_id: str, uris: list[str]) -> dict:
     pid = to_id(playlist_id)
-    body: dict = {"uris": uris}
-    if position is not None:
-        body["position"] = position
+    body = {"uris": uris}
     return with_fallback(
         scope,
         "playlist-items",

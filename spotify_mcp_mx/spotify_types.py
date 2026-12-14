@@ -2,36 +2,30 @@
 
 spotipy returns untyped ``dict`` objects (typed as ``Any``), so these only
 describe the *subset* of fields the tools actually read. Fields the code
-treats as optional are marked ``total=False``; required keys live in a base
-class that the optional class extends.
+treats as optional are covered by ``total=False``; keys that are always present
+are marked ``Required``.
 """
 
 from __future__ import annotations
 
-from typing import TypedDict
+from typing import Required, TypedDict
 
 
 class ExternalUrls(TypedDict, total=False):
     spotify: str
 
 
-class _ArtistRefRequired(TypedDict):
-    name: str
-
-
-class ArtistRef(_ArtistRefRequired, total=False):
+class ArtistRef(TypedDict, total=False):
     """An artist as referenced inside a track/album (name always present)."""
 
+    name: Required[str]
     id: str
 
 
-class _AlbumRefRequired(TypedDict):
-    name: str
-
-
-class AlbumRef(_AlbumRefRequired, total=False):
+class AlbumRef(TypedDict, total=False):
     """An album as referenced inside a track (name always present)."""
 
+    name: Required[str]
     id: str
     release_date: str
 
@@ -40,12 +34,9 @@ class Followers(TypedDict, total=False):
     total: int
 
 
-class _TrackRequired(TypedDict):
-    name: str
-    id: str
-
-
-class TrackObject(_TrackRequired, total=False):
+class TrackObject(TypedDict, total=False):
+    name: Required[str]
+    id: Required[str]
     artists: list[ArtistRef]
     album: AlbumRef
     release_date: str
@@ -54,23 +45,17 @@ class TrackObject(_TrackRequired, total=False):
     external_urls: ExternalUrls
 
 
-class _ArtistRequired(TypedDict):
-    name: str
-    id: str
-
-
-class ArtistObject(_ArtistRequired, total=False):
+class ArtistObject(TypedDict, total=False):
+    name: Required[str]
+    id: Required[str]
     genres: list[str]
     popularity: int
     followers: Followers
 
 
-class _AlbumRequired(TypedDict):
-    name: str
-    id: str
-
-
-class AlbumObject(_AlbumRequired, total=False):
+class AlbumObject(TypedDict, total=False):
+    name: Required[str]
+    id: Required[str]
     artists: list[ArtistRef]
     release_date: str
     release_date_precision: str
@@ -95,12 +80,9 @@ class TrackPage(TypedDict, total=False):
     items: list[TrackObject]
 
 
-class _PlaylistRequired(TypedDict):
-    name: str
-    id: str
-
-
-class PlaylistObject(_PlaylistRequired, total=False):
+class PlaylistObject(TypedDict, total=False):
+    name: Required[str]
+    id: Required[str]
     owner: PlaylistOwner
     description: str
     public: bool

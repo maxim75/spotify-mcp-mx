@@ -240,9 +240,9 @@ everywhere a track, album, artist or playlist reference is accepted. Start from
 - **Playback control needs Spotify Premium and an active device.** If nothing
   is active, call `list_devices` then `transfer_playback` before
   `control_playback`.
-- **Positions are zero-based.** `get_playlist_tracks` returns zero-based
-  positions, and `reorder_playlist_tracks` / `remove_tracks_from_playlist`
-  expect them back in that form.
+- **Positions are zero-based.** `get_playlist_tracks` returns each track's
+  zero-based `position`, and `reorder_playlist_tracks` expects it back in that
+  form. `remove_tracks_from_playlist` takes track IDs or URIs, not positions.
 - **Batch limits.** Up to 50 track IDs per lookup (`get_track_info`) or library
   write (`save_tracks`, `remove_saved_tracks`); up to 100 tracks per
   `add_tracks_to_playlist` call.

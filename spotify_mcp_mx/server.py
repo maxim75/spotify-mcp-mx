@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import anyio.to_thread
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.types import Icon
+from mcp.types import Icon, ToolAnnotations
 
 from . import __version__
 from .auth import (
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
     import spotipy
 
-__all__ = ["INSTRUCTIONS", "SPOTIFY_ICON", "mcp", "run_tool"]
+__all__ = ["INSTRUCTIONS", "READ_ONLY", "SPOTIFY_ICON", "mcp", "run_tool"]
 
 logger = logging.getLogger(__name__)
 
@@ -38,8 +38,8 @@ Every request must carry the caller's own Spotify credentials in the
 {CLIENT_ID_HEADER}, {CLIENT_SECRET_HEADER} and {REFRESH_TOKEN_HEADER} HTTP headers.
 This server stores no credentials.
 
-Start from search_music to turn names into IDs. get_playlist_tracks returns zero-based
-positions, which reorder_playlist_tracks and remove_tracks_from_playlist need.
+Start from search_music to turn names into IDs. get_playlist_tracks returns each track's
+zero-based position, which reorder_playlist_tracks needs.
 
 Playback tools need Spotify Premium and an open device; if none is active, call
 list_devices then transfer_playback.
@@ -67,6 +67,9 @@ SPOTIFY_ICON = Icon(
     ),
     mime_type="image/svg+xml",
 )
+
+# Behaviour hints shared by every tool that only reads.
+READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True)
 
 mcp = MCPServer(
     "Spotify MCP",

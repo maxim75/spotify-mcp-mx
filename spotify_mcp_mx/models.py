@@ -46,6 +46,7 @@ class Track(BaseModel):
     external_urls: dict[str, str] | None = None
     added_at: str | None = None
     played_at: str | None = None
+    position: int | None = None
 
 
 class PlaybackState(BaseModel):
