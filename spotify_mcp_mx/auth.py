@@ -253,6 +253,9 @@ def _retry_for(methods: frozenset[str]) -> Retry:
         backoff_factor=0.3,
         status_forcelist=RETRY_STATUS_CODES,
         allowed_methods=methods,
+        # Otherwise urllib3 also retries any 429 that carries Retry-After,
+        # whatever the forcelist says, and sleeps for as long as it asks.
+        respect_retry_after_header=False,
     )
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from mcp.server.mcpserver.exceptions import ToolError
 from spotipy import SpotifyException
+from urllib3.exceptions import ResponseError
 
 from spotify_mcp_mx.errors import (
     MissingCredentialsError,
@@ -44,6 +45,33 @@ def test_rate_limit_carries_retry_after() -> None:
 def test_server_error_maps_to_unavailable() -> None:
     err = SpotifyMCPError.from_spotify_exception(_exc(503))
     assert err.code is SpotifyMCPErrorCode.API_UNAVAILABLE
+
+
+def test_exhausted_server_error_retries_map_to_unavailable() -> None:
+    # spotipy reports exhausted retries as a 429 whatever Spotify actually
+    # answered; only urllib3's reason still names the real status.
+    exc = SpotifyException(
+        429,
+        -1,
+        "/v1/me:\n Max Retries",
+        reason=ResponseError("too many 503 error responses"),
+    )
+    err = SpotifyMCPError.from_spotify_exception(exc)
+    assert err.code is SpotifyMCPErrorCode.API_UNAVAILABLE
+    assert err.details["http_status"] == 503
+
+
+def test_missing_playlist_is_not_reported_as_a_missing_track() -> None:
+    # The legacy playlist routes end in /tracks, so the URL names both.
+    url = "https://api.spotify.com/v1/playlists/37i9/tracks?limit=100&offset=0"
+    err = SpotifyMCPError.from_spotify_exception(_exc(404, f"{url}:\n Resource not found"))
+    assert err.code is SpotifyMCPErrorCode.PLAYLIST_NOT_FOUND
+
+
+def test_missing_track_is_still_reported_as_a_missing_track() -> None:
+    url = "https://api.spotify.com/v1/tracks/6bMD"
+    err = SpotifyMCPError.from_spotify_exception(_exc(404, f"{url}:\n Resource not found"))
+    assert err.code is SpotifyMCPErrorCode.TRACK_NOT_FOUND
 
 
 def test_reason_is_always_kept_in_details() -> None:

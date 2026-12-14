@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
 import pytest
@@ -315,6 +317,43 @@ def test_token_pool_retries_post() -> None:
     from spotify_mcp_mx.auth import _TOKEN_POOL
 
     assert "POST" in _TOKEN_POOL.max_retries.allowed_methods
+
+
+@pytest.mark.parametrize(("pool", "method"), [("_SHARED_POOL", "GET"), ("_TOKEN_POOL", "POST")])
+def test_a_429_with_retry_after_is_sent_only_once(pool: str, method: str) -> None:
+    """Leaving 429 out of status_forcelist is not enough: by default urllib3
+    also retries any 429 carrying Retry-After, sleeping for as long as the
+    header says. That burns quota and can hold a worker thread for hours."""
+    from spotify_mcp_mx import auth
+
+    received: list[str] = []
+
+    class RateLimited(BaseHTTPRequestHandler):
+        def _answer(self) -> None:
+            received.append(self.command)
+            self.send_response(429)
+            self.send_header("Retry-After", "0")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST = _answer
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), RateLimited) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with auth._session_on(getattr(auth, pool)) as session:
+                url = f"http://127.0.0.1:{server.server_port}/"
+                response = session.request(method, url, timeout=5)
+        finally:
+            server.shutdown()
+
+    assert received == [method]
+    # The caller still needs the header to know how long to back off.
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "0"
 
 
 def test_spotify_for_never_constructs_a_spotify_oauth() -> None:

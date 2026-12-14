@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from enum import Enum
 from typing import Any
 
 from mcp.server.mcpserver.exceptions import ToolError
 from spotipy import SpotifyException
+
+# urllib3's wording when it gives up on a retried status.
+_RETRIES_EXHAUSTED = re.compile(r"too many (\d{3}) error responses")
 
 
 class SpotifyMCPErrorCode(Enum):
@@ -88,6 +92,11 @@ class SpotifyMCPError(Exception):
         # upstream regime changes near-impossible to diagnose from a tool failure.
         reason = getattr(exc, "reason", None)
 
+        # spotipy raises 429 whenever retries run out, so a persistent 5xx would
+        # read as rate limiting. urllib3's reason still names the real status.
+        if exhausted := _RETRIES_EXHAUSTED.search(str(reason)):
+            status_code = int(exhausted[1])
+
         # Reason-keyed cases first; these are exact where the string matching below
         # is a guess.
         if reason == "NO_ACTIVE_DEVICE":
@@ -153,19 +162,21 @@ class SpotifyMCPError(Exception):
             )
 
         elif status_code == 404:
-            if "track" in lowered:
-                return cls(
-                    SpotifyMCPErrorCode.TRACK_NOT_FOUND,
-                    "The requested track was not found",
-                    {"http_status": status_code},
-                    "Check the track ID and try again",
-                )
+            # The message includes the URL, and playlist URLs can also contain
+            # "tracks", so playlists have to be ruled out first.
             if "playlist" in lowered:
                 return cls(
                     SpotifyMCPErrorCode.PLAYLIST_NOT_FOUND,
                     "The requested playlist was not found",
                     {"http_status": status_code},
                     "Check the playlist ID and try again",
+                )
+            if "track" in lowered:
+                return cls(
+                    SpotifyMCPErrorCode.TRACK_NOT_FOUND,
+                    "The requested track was not found",
+                    {"http_status": status_code},
+                    "Check the track ID and try again",
                 )
             if "user" in lowered:
                 return cls(

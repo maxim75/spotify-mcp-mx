@@ -100,6 +100,26 @@ async def test_control_playback_volume_requires_percent(
     assert str(excinfo.value) == "action='volume' requires volume_percent"
 
 
+@pytest.mark.parametrize("volume_percent", [-1, 101])
+async def test_control_playback_rejects_out_of_range_volume(
+    fake_spotify: FakeSpotify, ctx: FakeCtx, volume_percent: int
+) -> None:
+    # spotipy only logs a warning and sends nothing, which would read as success.
+    with pytest.raises(ToolError) as excinfo:
+        await control_playback("volume", volume_percent=volume_percent, ctx=ctx)
+    assert str(excinfo.value) == "volume_percent must be between 0 and 100"
+    assert not fake_spotify.called("volume")
+
+
+@pytest.mark.parametrize("volume_percent", [0, 100])
+async def test_control_playback_accepts_the_volume_bounds(
+    fake_spotify: FakeSpotify, ctx: FakeCtx, volume_percent: int
+) -> None:
+    await control_playback("volume", volume_percent=volume_percent, ctx=ctx)
+    args, _kwargs = fake_spotify.last_call("volume")
+    assert args[0] == volume_percent
+
+
 async def test_control_playback_shuffle_validates_state(
     fake_spotify: FakeSpotify, ctx: FakeCtx
 ) -> None:

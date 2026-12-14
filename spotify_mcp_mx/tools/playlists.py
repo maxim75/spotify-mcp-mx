@@ -111,7 +111,8 @@ async def get_playlist_tracks(
         offset: Number of tracks to skip for pagination (default 0)
 
     Returns:
-        PlaylistTracks with 'items' (list of tracks), 'total', 'limit', 'offset'
+        PlaylistTracks with 'items' (tracks with their zero-based playlist position),
+        'total', 'limit', 'offset'
 
     Note: Large playlists require pagination. Use limit/offset to get specific ranges:
     - Get first 100: limit=100, offset=0
@@ -120,6 +121,9 @@ async def get_playlist_tracks(
     """
     if ctx is None:  # pragma: no cover - the SDK always injects a Context
         raise ValueError("get_playlist_tracks requires a request context")
+
+    if limit is not None:
+        limit = max(1, limit)
 
     # Fetch the total up front so progress notifications have a denominator.
     def read_total(client: spotipy.Spotify, scope: str) -> int | None:
@@ -150,11 +154,12 @@ async def get_playlist_tracks(
             break
 
         # Restricted-regime entries key the track off `item`, legacy off `track`.
-        batch = [
-            parse_track(track)
-            for entry in items
-            if entry and (track := (entry.get("item") or entry.get("track")))
-        ]
+        batch = []
+        for position, entry in enumerate(items, start=current_offset):
+            if entry and (item := entry.get("item") or entry.get("track")):
+                track = parse_track(item)
+                track.position = position
+                batch.append(track)
         tracks.extend(batch)
 
         await ctx.report_progress(progress=len(tracks), total=total_tracks)

@@ -111,6 +111,44 @@ async def test_get_playlist_tracks_honours_limit(
     assert seen == [30]
 
 
+@pytest.mark.parametrize("limit", [0, -5])
+async def test_get_playlist_tracks_clamps_limit(
+    fake_spotify: FakeSpotify, ctx: FakeCtx, monkeypatch: pytest.MonkeyPatch, limit: int
+) -> None:
+    # Only None means "everything"; 0 must not fetch the whole playlist.
+    fake_spotify.responses["playlist"] = {"tracks": {"total": 500}}
+    seen: list[int] = []
+
+    def pages(client: Any, scope: str, pid: str, *, limit: int, offset: int) -> Any:
+        seen.append(limit)
+        return {"items": [{"item": copy.deepcopy(TRACK)} for _ in range(limit)], "next": None}
+
+    monkeypatch.setattr("spotify_mcp_mx.spotify_api.playlist_items", pages)
+    result = await get_playlist_tracks("37i9", limit=limit, ctx=ctx)
+    assert seen == [1]
+    assert result.returned == 1
+
+
+async def test_get_playlist_tracks_reports_true_playlist_positions(
+    fake_spotify: FakeSpotify, ctx: FakeCtx, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Unavailable entries are dropped from the result but still occupy a slot in
+    # the playlist, so counting the returned tracks would point at the wrong one.
+    playlist: list[Any] = [{"item": copy.deepcopy(TRACK)} for _ in range(205)]
+    playlist[12] = None
+    playlist[111] = {"item": None}
+    fake_spotify.responses["playlist"] = {"tracks": {"total": 205}}
+
+    def pages(client: Any, scope: str, pid: str, *, limit: int, offset: int) -> Any:
+        end = offset + limit
+        return {"items": playlist[offset:end], "next": "m" if end < len(playlist) else None}
+
+    monkeypatch.setattr("spotify_mcp_mx.spotify_api.playlist_items", pages)
+    result = await get_playlist_tracks("37i9", offset=10, ctx=ctx)
+    expected = [i for i in range(10, 205) if i not in (12, 111)]
+    assert [track.position for track in result.items] == expected
+
+
 async def test_create_playlist(
     fake_spotify: FakeSpotify, ctx: FakeCtx, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -38,8 +38,8 @@ Every request must carry the caller's own Spotify credentials in the
 {CLIENT_ID_HEADER}, {CLIENT_SECRET_HEADER} and {REFRESH_TOKEN_HEADER} HTTP headers.
 This server stores no credentials.
 
-Start from search_music to turn names into IDs. get_playlist_tracks returns zero-based
-positions, which reorder_playlist_tracks and remove_tracks_from_playlist need.
+Start from search_music to turn names into IDs. get_playlist_tracks returns each track's
+zero-based position, which reorder_playlist_tracks needs.
 
 Playback tools need Spotify Premium and an open device; if none is active, call
 list_devices then transfer_playback.

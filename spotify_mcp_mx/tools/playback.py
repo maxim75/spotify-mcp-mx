@@ -111,6 +111,9 @@ async def control_playback(
         elif action == "volume":
             if volume_percent is None:
                 raise ValueError("action='volume' requires volume_percent")
+            # spotipy drops an out-of-range volume with only a log warning.
+            if not 0 <= volume_percent <= 100:
+                raise ValueError("volume_percent must be between 0 and 100")
             client.volume(volume_percent, device_id=device_id)
         elif action == "shuffle":
             if state not in ("on", "off"):
