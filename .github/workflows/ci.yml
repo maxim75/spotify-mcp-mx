@@ -38,7 +38,7 @@ jobs:
           echo "health check never came up"; docker logs mcp; exit 1
       - name: Assert all 25 tools are listed
         run: |
-          uvx --from 'mcp==2.1.1' python - <<'PY'
+          uvx --from 'mcp==2.3.0' python - <<'PY'
           import anyio
           from mcp import ClientSession
           from mcp.client.streamable_http import streamable_http_client
