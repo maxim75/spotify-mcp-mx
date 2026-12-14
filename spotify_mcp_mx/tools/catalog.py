@@ -5,12 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from mcp.server.mcpserver import Context  # noqa: TC002 - the SDK injects by runtime type
-from mcp.types import ToolAnnotations
 
 from ..logging_utils import log_tool_execution
 from ..models import AlbumInfo, ArtistInfo, SearchResults, Track, TrackList
 from ..parsing import parse_album, parse_artist, parse_track
-from ..server import SPOTIFY_ICON, mcp, run_tool
+from ..server import READ_ONLY, SPOTIFY_ICON, mcp, run_tool
 
 if TYPE_CHECKING:
     import spotipy
@@ -18,7 +17,7 @@ if TYPE_CHECKING:
 
 @mcp.tool(
     title="Search Spotify",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -57,55 +56,45 @@ async def search_music(
     def work(client: spotipy.Spotify, scope: str) -> SearchResults:
         clamped_limit = max(1, min(50, limit))
 
-        # Build filtered query
-        filters = []
-        if artist:
-            filters.append(f"artist:{artist}")
-        if album:
-            filters.append(f"album:{album}")
-        if year:
-            filters.append(f"year:{year}")
-        if year_range:
-            filters.append(f"year:{year_range}")
-        if genre:
-            filters.append(f"genre:{genre}")
-
-        full_query = " ".join([query] + filters) if filters else query
+        filters = [
+            ("artist", artist),
+            ("album", album),
+            ("year", year),
+            ("year", year_range),
+            ("genre", genre),
+        ]
+        full_query = " ".join([query, *(f"{field}:{value}" for field, value in filters if value)])
 
         result = client.search(q=full_query, type=qtype, limit=clamped_limit, offset=offset)
 
-        tracks = []
-        items_key = f"{qtype}s"
-        result_section = result.get(items_key, {})
-        # Spotify can return null entries in items (e.g. removed content), so guard each.
-        if qtype == "track" and result_section.get("items"):
-            tracks = [parse_track(item) for item in result_section["items"] if item]
-        elif result_section.get("items"):
+        section = result.get(f"{qtype}s", {})
+        # Spotify can return null entries in items (e.g. removed content), so drop them.
+        items = [item for item in section.get("items") or [] if item]
+        if qtype == "track":
+            tracks = [parse_track(item) for item in items]
+        else:
             # Convert other types to track-like format for consistency
-            for item in result_section["items"]:
-                if not item:
-                    continue
-                track = Track(
+            tracks = [
+                Track(
                     name=item["name"],
                     id=item["id"],
                     artist=(
-                        item.get("artists", [{}])[0].get("name", "Unknown")
-                        if qtype != "artist"
-                        else item["name"]
+                        item["name"]
+                        if qtype == "artist"
+                        else item.get("artists", [{}])[0].get("name", "Unknown")
                     ),
                     external_urls=item.get("external_urls"),
                 )
-                tracks.append(track)
-
-        total_results = result_section.get("total", 0)
+                for item in items
+            ]
 
         return SearchResults(
             items=tracks,
-            total=total_results,
-            limit=result_section.get("limit", clamped_limit),
-            offset=result_section.get("offset", offset),
-            next=result_section.get("next"),
-            previous=result_section.get("previous"),
+            total=section.get("total", 0),
+            limit=section.get("limit", clamped_limit),
+            offset=section.get("offset", offset),
+            next=section.get("next"),
+            previous=section.get("previous"),
         )
 
     return await run_tool(ctx, work)
@@ -113,7 +102,7 @@ async def search_music(
 
 @mcp.tool(
     title="Get Track Info",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -150,7 +139,7 @@ async def get_track_info(track_ids: str | list[str], ctx: Context | None = None)
 
 @mcp.tool(
     title="Get Artist Info",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -177,7 +166,7 @@ async def get_artist_info(artist_id: str, ctx: Context | None = None) -> ArtistI
 
 @mcp.tool(
     title="Get Album Info",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
+    annotations=READ_ONLY,
     icons=[SPOTIFY_ICON],
 )
 @log_tool_execution
@@ -193,22 +182,11 @@ async def get_album_info(album_id: str, ctx: Context | None = None) -> AlbumInfo
 
     def work(client: spotipy.Spotify, scope: str) -> AlbumInfo:
         result = client.album(album_id)
-
-        album = parse_album(result)
-
-        # Parse album tracks
-        tracks = []
-        album_tracks = result.get("tracks") or {}
-        for item in album_tracks.get("items", []):
-            if item:
-                # Album track items don't have album info, add it
-                item["album"] = {
-                    "name": result["name"],
-                    "id": result["id"],
-                    "release_date": result.get("release_date"),
-                }
-                tracks.append(parse_track(item))
-
-        return AlbumInfo(album=album, tracks=tracks)
+        items = (result.get("tracks") or {}).get("items", [])
+        return AlbumInfo(
+            album=parse_album(result),
+            # Album track items carry no album of their own, so fill in the parent.
+            tracks=[parse_track(item | {"album": result}) for item in items if item],
+        )
 
     return await run_tool(ctx, work)

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import anyio.to_thread
 from mcp.server.mcpserver import Context, MCPServer
-from mcp.types import Icon
+from mcp.types import Icon, ToolAnnotations
 
 from . import __version__
 from .auth import (
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
     import spotipy
 
-__all__ = ["INSTRUCTIONS", "SPOTIFY_ICON", "mcp", "run_tool"]
+__all__ = ["INSTRUCTIONS", "READ_ONLY", "SPOTIFY_ICON", "mcp", "run_tool"]
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,9 @@ SPOTIFY_ICON = Icon(
     ),
     mime_type="image/svg+xml",
 )
+
+# Behaviour hints shared by every tool that only reads.
+READ_ONLY = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True)
 
 mcp = MCPServer(
     "Spotify MCP",

@@ -81,6 +81,7 @@ class SpotifyMCPError(Exception):
     def _classify(cls, exc: SpotifyException) -> SpotifyMCPError:
         status_code = getattr(exc, "http_status", None)
         error_message = str(exc)
+        lowered = error_message.lower()
         # Spotify's machine-readable `reason` (NO_ACTIVE_DEVICE, PREMIUM_REQUIRED,
         # QUOTA_EXCEEDED, …) is the only reliable discriminator — the prose message
         # varies. Keep it in `details` on every error: dropping it is what makes
@@ -105,7 +106,7 @@ class SpotifyMCPError(Exception):
                 "Upgrade to Spotify Premium to use playback features",
             )
 
-        if reason == "QUOTA_EXCEEDED" or "quota" in error_message.lower():
+        if reason == "QUOTA_EXCEEDED" or "quota" in lowered:
             return cls(
                 SpotifyMCPErrorCode.API_QUOTA_EXCEEDED,
                 "Spotify API quota exceeded for this developer account",
@@ -116,59 +117,57 @@ class SpotifyMCPError(Exception):
 
         # Map HTTP status codes to our error codes
         if status_code == 401:
-            if "token expired" in error_message.lower():
+            if "token expired" in lowered:
                 return cls(
                     SpotifyMCPErrorCode.TOKEN_EXPIRED,
                     "Spotify access token has expired",
                     {"http_status": status_code},
                     "Please re-authenticate with Spotify",
                 )
-            else:
-                return cls(
-                    SpotifyMCPErrorCode.AUTHENTICATION_FAILED,
-                    "Authentication with Spotify failed",
-                    {"http_status": status_code},
-                    "Check your Spotify API credentials",
-                )
+            return cls(
+                SpotifyMCPErrorCode.AUTHENTICATION_FAILED,
+                "Authentication with Spotify failed",
+                {"http_status": status_code},
+                "Check your Spotify API credentials",
+            )
 
         elif status_code == 403:
-            if "premium" in error_message.lower():
+            if "premium" in lowered:
                 return cls(
                     SpotifyMCPErrorCode.PREMIUM_REQUIRED,
                     "Spotify Premium is required for this operation",
                     {"http_status": status_code},
                     "Upgrade to Spotify Premium to use playback features",
                 )
-            elif "scope" in error_message.lower():
+            if "scope" in lowered:
                 return cls(
                     SpotifyMCPErrorCode.INSUFFICIENT_SCOPE,
                     "Insufficient permissions for this operation",
                     {"http_status": status_code},
                     "Re-authenticate with required scopes",
                 )
-            else:
-                return cls(
-                    SpotifyMCPErrorCode.PLAYBACK_RESTRICTED,
-                    "Playback is restricted for this content",
-                    {"http_status": status_code},
-                )
+            return cls(
+                SpotifyMCPErrorCode.PLAYBACK_RESTRICTED,
+                "Playback is restricted for this content",
+                {"http_status": status_code},
+            )
 
         elif status_code == 404:
-            if "track" in error_message.lower():
+            if "track" in lowered:
                 return cls(
                     SpotifyMCPErrorCode.TRACK_NOT_FOUND,
                     "The requested track was not found",
                     {"http_status": status_code},
                     "Check the track ID and try again",
                 )
-            elif "playlist" in error_message.lower():
+            if "playlist" in lowered:
                 return cls(
                     SpotifyMCPErrorCode.PLAYLIST_NOT_FOUND,
                     "The requested playlist was not found",
                     {"http_status": status_code},
                     "Check the playlist ID and try again",
                 )
-            elif "user" in error_message.lower():
+            if "user" in lowered:
                 return cls(
                     SpotifyMCPErrorCode.USER_NOT_FOUND,
                     "The requested user was not found",
@@ -195,7 +194,7 @@ class SpotifyMCPError(Exception):
             )
 
         # Handle specific device-related errors
-        if "no active device" in error_message.lower():
+        if "no active device" in lowered:
             return cls(
                 SpotifyMCPErrorCode.NO_ACTIVE_DEVICE,
                 "No active Spotify device found",
@@ -203,7 +202,7 @@ class SpotifyMCPError(Exception):
                 "Open Spotify on a device to start playback",
             )
 
-        if "device not found" in error_message.lower():
+        if "device not found" in lowered:
             return cls(
                 SpotifyMCPErrorCode.DEVICE_NOT_FOUND,
                 "The specified device was not found",

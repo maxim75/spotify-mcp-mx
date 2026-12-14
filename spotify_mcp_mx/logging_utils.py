@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import functools
 import logging
 import time
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Awaitable, Callable, Coroutine
 
 logger = logging.getLogger(__name__)
 
@@ -54,44 +53,25 @@ def _log_failure(tool_name: str, start_time: float, e: Exception) -> None:
     )
 
 
-def log_tool_execution[F: Callable[..., Any]](func: F) -> F:
-    """Decorator to log tool execution with timing and parameters.
-
-    Supports both sync and async tools; async tools are awaited inside the
-    wrapper so timing brackets the real work rather than coroutine creation.
-    """
-
-    if asyncio.iscoroutinefunction(func):
-
-        @functools.wraps(func)
-        async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
-            tool_name = func.__name__
-            start_time = time.time()
-            _log_invocation(tool_name, kwargs, start_time)
-            try:
-                result = await func(*args, **kwargs)
-                _log_success(tool_name, start_time)
-                return result
-            except Exception as e:
-                _log_failure(tool_name, start_time, e)
-                raise
-
-        return async_wrapper  # type: ignore[return-value]
+def log_tool_execution[**P, R](
+    func: Callable[P, Awaitable[R]],
+) -> Callable[P, Coroutine[Any, Any, R]]:
+    """Decorator to log an async tool's execution with timing and parameters."""
 
     @functools.wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         tool_name = func.__name__
         start_time = time.time()
         _log_invocation(tool_name, kwargs, start_time)
         try:
-            result = func(*args, **kwargs)
+            result = await func(*args, **kwargs)
             _log_success(tool_name, start_time)
             return result
         except Exception as e:
             _log_failure(tool_name, start_time, e)
             raise
 
-    return wrapper  # type: ignore[return-value]
+    return wrapper
 
 
 def log_pagination_info(operation: str, total: int, limit: int | None, offset: int) -> None:
@@ -104,9 +84,7 @@ def log_pagination_info(operation: str, total: int, limit: int | None, offset: i
                 "total": total,
                 "limit": limit,
                 "offset": offset,
-                "has_more": (
-                    (limit is not None and (offset + limit) < total) if limit else False
-                ),
+                "has_more": offset + limit < total if limit else False,
             },
         },
     )
