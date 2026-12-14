@@ -182,7 +182,13 @@ async def get_album_info(album_id: str, ctx: Context | None = None) -> AlbumInfo
 
     def work(client: spotipy.Spotify, scope: str) -> AlbumInfo:
         result = client.album(album_id)
-        items = (result.get("tracks") or {}).get("items", [])
+        # The album embeds only its first page of tracks (50), so follow the rest.
+        page = result.get("tracks") or {}
+        items = list(page.get("items") or [])
+        while page.get("next"):
+            page = client.next(page) or {}
+            items.extend(page.get("items") or [])
+
         return AlbumInfo(
             album=parse_album(result),
             # Album track items carry no album of their own, so fill in the parent.
