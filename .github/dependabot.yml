@@ -35,6 +35,12 @@ updates:
     cooldown:
       default-days: 7
     groups:
-      # Both stages of the Dockerfile move together so they stay matched.
       docker-images:
         patterns: ["*"]
+    # Only new digests of the same images, which carry security patches.
+    # Dependabot only knows how to bump the runtime image's Python version, and
+    # moving it alone breaks the image: the virtualenv from the build stage
+    # needs the same Python. Change the Python version by hand, in both stages.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
