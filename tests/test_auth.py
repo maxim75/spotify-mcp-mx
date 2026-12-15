@@ -39,6 +39,7 @@ def _clear_cache() -> None:
 
 # --- header parsing -------------------------------------------------------
 
+
 def test_reads_the_three_credential_headers() -> None:
     creds = credentials_from_headers(FULL)
     assert creds.client_id == "id-1"
@@ -101,6 +102,7 @@ def test_error_names_the_headers_and_never_echoes_a_value() -> None:
 
 
 # --- token exchange -------------------------------------------------------
+
 
 class FakeResponse:
     def __init__(
@@ -194,6 +196,7 @@ def test_rate_limited_exchange_does_not_blame_the_credentials(
 
 # --- cache ----------------------------------------------------------------
 
+
 def test_second_call_is_served_from_cache(monkeypatch: pytest.MonkeyPatch) -> None:
     hits = {"n": 0}
 
@@ -274,7 +277,7 @@ def test_cached_entry_stores_an_absolute_expiry(monkeypatch: pytest.MonkeyPatch)
         lambda *a, **k: FakeResponse(200, {"access_token": "AT", "expires_in": 3600}),
     )
     access_token_for(credentials_from_headers(FULL))
-    (_token, expires_at), = _TOKEN_CACHE.values()
+    ((_token, expires_at),) = _TOKEN_CACHE.values()
     assert time.monotonic() < expires_at <= time.monotonic() + 3600
 
 
@@ -298,6 +301,7 @@ def test_cache_key_differs_when_only_the_secret_differs(monkeypatch: pytest.Monk
 
 
 # --- spotify_for ------------------------------------------------------------
+
 
 def test_spotify_for_yields_client_id_scope_for_three_header_form(
     monkeypatch: pytest.MonkeyPatch,

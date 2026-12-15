@@ -32,9 +32,7 @@ async def test_get_me_maps_the_profile(fake_spotify: FakeSpotify, ctx: FakeCtx) 
     assert profile.followers == 12
 
 
-async def test_get_me_tolerates_a_stripped_profile(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_me_tolerates_a_stripped_profile(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     # The restricted regime returns id only; that must not be an error.
     fake_spotify.responses["current_user"] = {"id": "maksym"}
     profile = await get_me(ctx)
@@ -43,9 +41,7 @@ async def test_get_me_tolerates_a_stripped_profile(
     assert profile.product is None
 
 
-async def test_get_saved_tracks_populates_added_at(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_saved_tracks_populates_added_at(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     fake_spotify.responses["current_user_saved_tracks"] = {
         "items": [{"added_at": "2026-01-02T03:04:05Z", "track": copy.deepcopy(TRACK)}, None],
         "total": 900,
@@ -58,9 +54,7 @@ async def test_get_saved_tracks_populates_added_at(
     assert page.total == 900
 
 
-async def test_get_saved_tracks_clamps_limit(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_saved_tracks_clamps_limit(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     fake_spotify.responses["current_user_saved_tracks"] = {"items": [], "total": 0}
     await get_saved_tracks(limit=500, ctx=ctx)
     _args, kwargs = fake_spotify.last_call("current_user_saved_tracks")
@@ -81,9 +75,7 @@ async def test_save_tracks_delegates_with_the_caller_scope(
     assert result.status == "success"
 
 
-async def test_save_tracks_rejects_more_than_fifty(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_save_tracks_rejects_more_than_fifty(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     with pytest.raises(ToolError) as excinfo:
         await save_tracks([f"id-{i}" for i in range(51)], ctx=ctx)
     assert str(excinfo.value) == "Maximum 50 track IDs per request (Spotify API limit)"
@@ -111,22 +103,16 @@ async def test_get_top_items_artists(fake_spotify: FakeSpotify, ctx: FakeCtx) ->
     assert result.tracks is None
 
 
-async def test_get_top_items_validates_item_type(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_top_items_validates_item_type(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     with pytest.raises(ToolError) as excinfo:
         await get_top_items(item_type="albums", ctx=ctx)
     assert str(excinfo.value) == "item_type must be 'tracks' or 'artists'"
 
 
-async def test_get_top_items_validates_time_range(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_top_items_validates_time_range(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     with pytest.raises(ToolError) as excinfo:
         await get_top_items(time_range="forever", ctx=ctx)
-    assert str(excinfo.value) == (
-        "time_range must be 'short_term', 'medium_term' or 'long_term'"
-    )
+    assert str(excinfo.value) == ("time_range must be 'short_term', 'medium_term' or 'long_term'")
 
 
 async def test_get_recently_played_populates_played_at(

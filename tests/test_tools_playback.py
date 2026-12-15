@@ -29,9 +29,7 @@ PLAYBACK = {
 }
 
 
-async def test_get_playback_state_maps_every_field(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_playback_state_maps_every_field(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     fake_spotify.responses["current_playback"] = copy.deepcopy(PLAYBACK)
     state = await get_playback_state(ctx)
     assert state.is_playing is True
@@ -146,8 +144,13 @@ async def test_control_playback_rejects_unknown_action(
 async def test_list_devices(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     fake_spotify.responses["devices"] = {
         "devices": [
-            {"id": "d1", "name": "Phone", "type": "Smartphone",
-             "is_active": True, "volume_percent": 70}
+            {
+                "id": "d1",
+                "name": "Phone",
+                "type": "Smartphone",
+                "is_active": True,
+                "volume_percent": 70,
+            }
         ]
     }
     result = await list_devices(ctx)
@@ -174,9 +177,7 @@ async def test_get_queue(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     assert len(state.queue) == 1
 
 
-async def test_add_to_queue_builds_a_track_uri(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_add_to_queue_builds_a_track_uri(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     await add_to_queue("abc", ctx=ctx)
     args, _kwargs = fake_spotify.last_call("add_to_queue")
     assert args[0] == "spotify:track:abc"
