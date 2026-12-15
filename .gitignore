@@ -11,3 +11,7 @@ wheels/
 
 # Subagent-driven-development scratch workspace
 .superpowers/
+
+# coverage.py data
+.coverage
+.coverage.*

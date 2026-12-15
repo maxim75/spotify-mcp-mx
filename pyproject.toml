@@ -24,6 +24,7 @@ dev = [
     "ruff>=0.6.0",
     "mypy>=1.11.0",
     "types-requests>=2.32.0",
+    "pytest-cov>=7.1.0",
 ]
 
 [build-system]
@@ -41,6 +42,18 @@ addopts = ["-v", "--tb=short", "--strict-markers"]
 markers = [
     "live: hits the real Spotify API; requires SPOTIFY_* env vars (deselect with '-m \"not live\"')",
 ]
+
+[tool.coverage.run]
+source = ["spotify_mcp_mx"]
+branch = true
+# Only imported for type checking, so it never runs.
+omit = ["spotify_mcp_mx/spotify_types.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+# A floor, a little under the current 89%, to catch real drops.
+fail_under = 87
 
 [tool.ruff]
 line-length = 100
