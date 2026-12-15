@@ -136,9 +136,7 @@ def main() -> None:
     if _CallbackHandler.state != state:
         sys.exit("State mismatch — aborting rather than trusting the callback.")
 
-    refresh_token = exchange_code(
-        client_id, client_secret, redirect_uri, _CallbackHandler.code
-    )
+    refresh_token = exchange_code(client_id, client_secret, redirect_uri, _CallbackHandler.code)
 
     print("\nDone. Add these headers to your MCP client:\n")
     print(f"  X-Spotify-Client-Id:     {client_id}")

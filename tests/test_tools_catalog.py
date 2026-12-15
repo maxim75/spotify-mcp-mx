@@ -18,9 +18,7 @@ if TYPE_CHECKING:
     from tests.conftest import FakeCtx, FakeSpotify
 
 
-async def test_search_music_composes_filter_syntax(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_search_music_composes_filter_syntax(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     fake_spotify.responses["search"] = {"tracks": {"items": [], "total": 0}}
     await search_music("love", year="2024", genre="pop", artist="Prince", ctx=ctx)
     _args, kwargs = fake_spotify.last_call("search")
@@ -87,9 +85,7 @@ async def test_get_track_info_single_id_uses_the_single_endpoint(
     assert len(result.tracks) == 1
 
 
-async def test_get_track_info_batches_above_one_id(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_track_info_batches_above_one_id(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     fake_spotify.responses["tracks"] = {"tracks": [copy.deepcopy(TRACK), None]}
     result = await get_track_info(["a", "b"], ctx=ctx)
     assert fake_spotify.called("tracks")

@@ -1,0 +1,40 @@
+# Weekly update PRs for Python packages, GitHub Actions and the Docker base
+# images. Security fixes are not delayed by the schedule or the cooldown.
+#
+# The cooldown waits a week after a release before proposing it, so a
+# compromised or broken release is usually pulled before it reaches a PR.
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # One PR for all minor and patch updates; major updates arrive one by one.
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # Both stages of the Dockerfile move together so they stay matched.
+      docker-images:
+        patterns: ["*"]

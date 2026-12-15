@@ -40,9 +40,7 @@ async def test_get_user_playlists_maps_and_paginates(
     assert page.next is not None
 
 
-async def test_get_user_playlists_clamps_limit(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_get_user_playlists_clamps_limit(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     fake_spotify.responses["current_user_playlists"] = {"items": [], "total": 0}
     await get_user_playlists(limit=0, ctx=ctx)
     _args, kwargs = fake_spotify.last_call("current_user_playlists")
@@ -173,9 +171,7 @@ async def test_modify_playlist_details_requires_a_field(
 ) -> None:
     with pytest.raises(ToolError) as excinfo:
         await modify_playlist_details("37i9", ctx=ctx)
-    assert str(excinfo.value) == (
-        "At least one of name, description, or public must be provided"
-    )
+    assert str(excinfo.value) == ("At least one of name, description, or public must be provided")
 
 
 async def test_modify_playlist_details_passes_fields_through(
@@ -253,17 +249,13 @@ async def test_add_and_remove_tracks_schemas_expose_track_uris() -> None:
     assert "track_uris" in tools["remove_tracks_from_playlist"].input_schema["properties"]
 
 
-async def test_reorder_validates_positions(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_reorder_validates_positions(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     with pytest.raises(ToolError) as excinfo:
         await reorder_playlist_tracks("37i9", range_start=-1, insert_before=3, ctx=ctx)
     assert str(excinfo.value) == "range_start and insert_before must be >= 0"
 
 
-async def test_reorder_validates_range_length(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_reorder_validates_range_length(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     with pytest.raises(ToolError) as excinfo:
         await reorder_playlist_tracks(
             "37i9", range_start=0, insert_before=3, range_length=0, ctx=ctx
@@ -292,9 +284,7 @@ async def test_reorder_passes_every_argument(
     }
 
 
-async def test_unfollow_playlist_normalises_the_id(
-    fake_spotify: FakeSpotify, ctx: FakeCtx
-) -> None:
+async def test_unfollow_playlist_normalises_the_id(fake_spotify: FakeSpotify, ctx: FakeCtx) -> None:
     result = await unfollow_playlist("spotify:playlist:37i9", ctx=ctx)
     args, _kwargs = fake_spotify.last_call("current_user_unfollow_playlist")
     assert args[0] == "37i9"
