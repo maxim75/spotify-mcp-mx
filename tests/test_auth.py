@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
 import pytest
+import requests
 
 from spotify_mcp_mx.auth import (
     CLIENT_ID_HEADER,
@@ -18,7 +19,11 @@ from spotify_mcp_mx.auth import (
     reset_token_cache,
     spotify_for,
 )
-from spotify_mcp_mx.errors import MissingCredentialsError, TokenRefreshError
+from spotify_mcp_mx.errors import (
+    MissingCredentialsError,
+    TokenRefreshError,
+    convert_spotify_error,
+)
 
 FULL = {
     CLIENT_ID_HEADER: "id-1",
@@ -98,9 +103,12 @@ def test_error_names_the_headers_and_never_echoes_a_value() -> None:
 # --- token exchange -------------------------------------------------------
 
 class FakeResponse:
-    def __init__(self, status: int, payload: dict[str, Any]) -> None:
+    def __init__(
+        self, status: int, payload: dict[str, Any], headers: dict[str, str] | None = None
+    ) -> None:
         self.status_code = status
         self._payload = payload
+        self.headers = headers or {}
 
     def json(self) -> dict[str, Any]:
         return self._payload
@@ -140,6 +148,48 @@ def test_rejected_exchange_raises_without_leaking_credentials(
     assert "invalid_grant" in str(excinfo.value)
     assert "secret-1" not in str(excinfo.value)
     assert "refresh-1" not in str(excinfo.value)
+
+
+def _exchange_error(monkeypatch: pytest.MonkeyPatch, outcome: Any) -> str:
+    """The message a caller sees when the token exchange ends in *outcome*."""
+
+    def post(*args: Any, **kwargs: Any) -> Any:
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr("spotify_mcp_mx.auth._post_token", post)
+    with pytest.raises(Exception) as excinfo:
+        access_token_for(credentials_from_headers(FULL))
+    return str(convert_spotify_error(excinfo.value))
+
+
+@pytest.mark.parametrize(
+    "outcome",
+    [
+        # What requests raises once the pool's retries run out on a 5xx.
+        requests.exceptions.RetryError("too many 503 error responses"),
+        requests.exceptions.ConnectionError("connection refused"),
+        requests.exceptions.ReadTimeout("timed out"),
+        # A 5xx outside RETRY_STATUS_CODES comes back as an ordinary response.
+        FakeResponse(520, {}),
+    ],
+    ids=["retries-exhausted", "unreachable", "timeout", "unretried-5xx"],
+)
+def test_exchange_outage_is_reported_as_unavailable(
+    monkeypatch: pytest.MonkeyPatch, outcome: Any
+) -> None:
+    message = _exchange_error(monkeypatch, outcome)
+    assert "[api_unavailable]" in message
+    assert "rejected the refresh token" not in message
+
+
+def test_rate_limited_exchange_does_not_blame_the_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    message = _exchange_error(monkeypatch, FakeResponse(429, {}, {"Retry-After": "12"}))
+    assert "[api_rate_limited]" in message
+    assert "12s" in message
 
 
 # --- cache ----------------------------------------------------------------

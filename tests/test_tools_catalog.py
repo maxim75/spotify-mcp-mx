@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
@@ -126,3 +126,25 @@ async def test_get_album_info_backfills_the_album_on_each_track(
     assert info.tracks[0].album == "Kid A"
     assert info.tracks[0].album_id == "6GjwtEZcfenmOf6l18N7T7"
     assert info.tracks[0].release_date == "2000-10-02"
+
+
+async def test_get_album_info_follows_every_page_of_tracks(
+    fake_spotify: FakeSpotify, ctx: FakeCtx
+) -> None:
+    # Spotify embeds only the first 50 tracks in the album itself.
+    def page(start: int, count: int, following: str | None) -> dict[str, Any]:
+        return {
+            "items": [{"name": f"Track {n}", "id": f"t{n}"} for n in range(start, start + count)],
+            "next": following,
+        }
+
+    album = copy.deepcopy(ALBUM)
+    album["tracks"] = page(0, 50, "page-2")
+    later_pages = {"page-2": page(50, 50, "page-3"), "page-3": page(100, 20, None)}
+    fake_spotify.responses["album"] = album
+    fake_spotify.responses["next"] = lambda current: later_pages[current["next"]]
+
+    info = await get_album_info("6GjwtEZcfenmOf6l18N7T7", ctx=ctx)
+
+    assert [track.id for track in info.tracks] == [f"t{n}" for n in range(120)]
+    assert info.tracks[-1].album == "Kid A"

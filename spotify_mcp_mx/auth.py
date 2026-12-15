@@ -30,7 +30,12 @@ import spotipy
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from .errors import MissingCredentialsError, TokenRefreshError
+from .errors import (
+    MissingCredentialsError,
+    SpotifyMCPError,
+    SpotifyMCPErrorCode,
+    TokenRefreshError,
+)
 
 # spotipy logs the full request, including the `Authorization: Bearer <token>`
 # header, at DEBUG level. Root defaults to WARNING so this is latent today, but
@@ -172,12 +177,27 @@ def _post_token(url: str, **kwargs: Any) -> Any:
 
 
 def _exchange(creds: Credentials) -> tuple[str, float]:
-    response = _post_token(
-        TOKEN_URL,
-        data={"grant_type": "refresh_token", "refresh_token": creds.refresh_token},
-        auth=(creds.client_id, creds.client_secret),
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-    )
+    try:
+        response = _post_token(
+            TOKEN_URL,
+            data={"grant_type": "refresh_token", "refresh_token": creds.refresh_token},
+            auth=(creds.client_id, creds.client_secret),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+    except requests.RequestException as exc:
+        # Unreachable, timed out, or still answering 5xx after every retry.
+        raise SpotifyMCPError(
+            SpotifyMCPErrorCode.API_UNAVAILABLE,
+            "Spotify's login service is unavailable",
+            suggestion="Try again in a few minutes",
+        ) from exc
+
+    # Neither says anything about the credentials, so don't blame them below.
+    if response.status_code == 429 or response.status_code >= 500:
+        raise spotipy.SpotifyException(
+            response.status_code, -1, "Token exchange failed", headers=response.headers
+        )
+
     try:
         payload = response.json()
     except ValueError:
