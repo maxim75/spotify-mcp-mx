@@ -5,26 +5,35 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Nothing here writes to the repository, so the token can only read it.
+permissions:
+  contents: read
+
+# Actions are pinned to full commit SHAs, since a tag can be moved to point at
+# different code. Dependabot keeps the SHAs and the version comments current.
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --frozen
       - run: uv run ruff check .
+      - run: uv run ruff format --check .
       - run: uv run mypy spotify_mcp_mx
-      - run: uv run pytest -m "not live"
+      # The minimum coverage is set in pyproject.toml.
+      - run: uv run pytest -m "not live" --cov --cov-report=term-missing
 
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Build the image
         run: docker build -t spotify-mcp-mx:ci .
       - name: Start the container
@@ -38,7 +47,9 @@ jobs:
           echo "health check never came up"; docker logs mcp; exit 1
       - name: Assert all 25 tools are listed
         run: |
-          uvx --from 'mcp==2.3.0' python - <<'PY'
+          # Use the client version from the lockfile, so it moves with the server's.
+          MCP_REQUIREMENT=$(uv export --frozen --no-hashes --no-dev | grep '^mcp==')
+          uvx --from "$MCP_REQUIREMENT" python - <<'PY'
           import anyio
           from mcp import ClientSession
           from mcp.client.streamable_http import streamable_http_client
@@ -61,10 +72,10 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          enable-cache: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --frozen
       # Skips itself when the secrets are absent, so this job is green without
       # them. Fork pull requests never receive secrets, so they always skip.
