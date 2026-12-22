@@ -4,7 +4,7 @@
 # Both stages are pinned by digest, and Dependabot keeps the digests current.
 # Keep them on the same Debian release and Python version: the virtualenv built
 # here runs on the runtime image.
-FROM ghcr.io/astral-sh/uv:python3.12-trixie-slim@sha256:aaa014c13a1440b307ca45e18a8e70258f3045b48ca5f54ad29b90bd83446eb2 AS builder
+FROM ghcr.io/astral-sh/uv:python3.12-trixie-slim@sha256:fd279291e8bc9a27f105c097ecb4827625ef874b142a214bad13304dbeaaab91 AS builder
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
